@@ -1,0 +1,66 @@
+{
+    # Configuration globale pour plus tard
+    email dev@example.com
+    auto_https off  # désactive HTTPS automatique en local
+}
+
+# N8N
+n8n.localhost {
+    reverse_proxy localhost:5678
+}
+
+# Open WebUI
+webui.localhost {
+    reverse_proxy localhost:3000
+}
+
+# Flowise
+flowise.localhost {
+    reverse_proxy localhost:3001
+}
+
+# Ollama API
+ollama.localhost {
+    reverse_proxy localhost:11434
+}
+
+# Appflowy
+appflowy.localhost {
+    reverse_proxy localhost:3004
+}
+
+# Supabase Studio
+studio.localhost {
+    reverse_proxy localhost:3002
+}
+
+# Supabase REST API
+rest.localhost {
+    reverse_proxy localhost:3003
+}
+
+# Qdrant
+qdrant.localhost {
+    reverse_proxy localhost:6333
+}
+
+# Open-SaaS
+saas.localhost {
+    reverse_proxy localhost:9000
+}
+
+# Pydantic API (en path)
+localhost/pydantic-api/* {
+    reverse_proxy localhost:8001
+}
+
+# SearXNG
+searx.localhost {
+    reverse_proxy localhost:8080
+
+    header {
+        X-Robots-Tag "noindex"
+        X-Content-Type-Options "nosniff"
+        -Server
+    }
+}

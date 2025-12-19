@@ -1,0 +1,129 @@
+# ============================================
+# SECRETS & CREDENTIALS
+# ============================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.crt
+!**/cacert.pem
+id_rsa*
+*.pub
+secrets/
+credentials/
+config.local.*
+ngrok_recovery_codes.txt
+
+# ============================================
+# DATA & BACKUPS
+# ============================================
+volumes/
+backups/
+shared/
+*.sql
+*.dump
+*.bak
+*.backup
+*.tar.gz
+*.zip
+
+# ============================================
+# GIT
+# ============================================
+.git/
+.gitignore
+.gitattributes
+
+# ============================================
+# PYTHON
+# ============================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+pip-cache/
+uv-cache/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.coverage
+
+# ============================================
+# NODE.JS
+# ============================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+yarn.lock
+
+# ============================================
+# BUILD ARTIFACTS
+# ============================================
+dist/
+build/
+.next/
+.turbo/
+.cache/
+*.min.js
+*.min.css
+out/
+
+# ============================================
+# IDE & EDITORS
+# ============================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+
+# ============================================
+# OS FILES
+# ============================================
+.DS_Store
+Thumbs.db
+desktop.ini
+*.lnk
+
+# ============================================
+# LOGS
+# ============================================
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ============================================
+# TEMPORARY FILES
+# ============================================
+tmp/
+temp/
+*.tmp
+*.temp
+
+# ============================================
+# DOCUMENTATION (optional - uncomment if needed)
+# ============================================
+# docs/
+# *.md
+# !README.md
+
+# ============================================
+# TESTING
+# ============================================
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/

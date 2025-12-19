@@ -1,0 +1,538 @@
+volumes:
+  n8n_storage:
+  ollama_storage:
+  qdrant_storage:
+  open-webui:
+  # flowise:  # DISABLED - RAM saving
+  caddy-data:
+  caddy-config:
+  valkey-data:
+  postgres-data:
+  supabase-storage:
+  # keila_data:  # DISABLED - RAM saving
+  metabase_data:
+  neo4j_data:
+  neo4j_logs:
+  odoo_data:
+  odoo_addons:
+
+networks:
+  internal:
+    name: ai_services_network
+    external: true
+
+services:
+
+##############################################
+#Proxy/Infra : Caddy +db (supabase/postgres)#
+############################################
+  caddy:
+    container_name: caddy
+    image: docker.io/library/caddy:2-alpine
+    restart: unless-stopped
+    env_file:
+      - .env
+    networks:
+      - internal
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data:rw
+      - caddy-config:/config:rw
+    environment:
+      - N8N_HOSTNAME=${N8N_HOSTNAME:-":8001"}
+      - WEBUI_HOSTNAME=${WEBUI_HOSTNAME:-":8002"}
+      # - FLOWISE_HOSTNAME=${FLOWISE_HOSTNAME:-":8003"}  # DISABLED - RAM saving
+      - OLLAMA_HOSTNAME=${OLLAMA_HOSTNAME:-":8004"}
+      - SUPABASE_HOSTNAME=${SUPABASE_HOSTNAME:-":8005"}
+      - SEARXNG_HOSTNAME=${SEARXNG_HOSTNAME:-":8006"}
+      - APP_HOSTNAME=${APP_HOSTNAME:-":8007"}
+      - QDRANT_HOSTNAME=${QDRANT_HOSTNAME:-":8008"}
+      - NEO4J_HOSTNAME=${NEO4J_HOSTNAME:-":7474"}
+      - ODOO_HOSTNAME=${ODOO_HOSTNAME:-":8069"}
+      # - CRAWL4AI_HOSTNAME=${CRAWL4AI_HOSTNAME}  # DISABLED - RAM saving
+      - METABASE_HOSTNAME=${METABASE_HOSTNAME}
+      - LETSENCRYPT_EMAIL=${LETSENCRYPT_EMAIL:-internal}
+      # - KEILA_HOSTNAME=${KEILA_HOSTNAME}  # DISABLED - RAM saving
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    ports:
+      - "80:80"
+      - "443:443"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "1m"
+        max-file: "1"
+
+# Supabase services have been moved to docker-compose.supabase.yml
+
+###########################################
+# Search/Data: Qdrant, Redis, Searxng #
+#########################################
+  qdrant:
+    image: qdrant/qdrant
+    container_name: qdrant
+    environment:
+      - QDRANT__SERVICE__MAX_REQUEST_SIZE=67108864  # 64 Mo
+      - QDRANT__SERVICE__API_KEY=${QDRANT_API_KEY}
+    restart: unless-stopped
+    networks:
+      - internal
+    volumes:
+      - qdrant_storage:/qdrant/storage
+
+
+  redis:
+    container_name: redis
+    image: docker.io/valkey/valkey:8-alpine
+    command: valkey-server --save 30 1 --loglevel warning
+    restart: unless-stopped
+    networks:
+      - internal
+    volumes:
+      - valkey-data:/data
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETGID
+      - SETUID
+      - DAC_OVERRIDE
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "1m"
+        max-file: "1"
+
+#   neo4j:
+#     container_name: neo4j
+#     image: neo4j:5.15-community
+#     restart: unless-stopped
+#     ports:
+#       - "7474:7474"
+#       - "7687:7687"
+#     networks:
+#       - internal
+#     volumes:
+#       - neo4j_data:/data
+#       - neo4j_logs:/logs
+#       - ./volumes/neo4j/certificates:/var/lib/neo4j/certificates
+#     environment:
+#       - NEO4J_AUTH=${NEO4J_USERNAME:-neo4j}/${NEO4J_PASSWORD}
+#       - NEO4J_PLUGINS=["apoc"]
+#       - NEO4J_dbms_default__listen__address=0.0.0.0
+#       - NEO4J_dbms_default__advertised__address=neo4j.luteceia.com
+#       - NEO4J_dbms_connector_bolt_listen__address=:7687
+#       - NEO4J_dbms_connector_bolt_advertised__address=neo4j.luteceia.com:7687
+#       - NEO4J_dbms_memory_heap_initial__size=512m
+#       - NEO4J_dbms_memory_heap_max__size=2G
+#       - NEO4J_dbms_ssl_policy_bolt_enabled=true
+#       - NEO4J_dbms_ssl_policy_bolt_base__directory=certificates/bolt
+#       - NEO4J_dbms_ssl_policy_bolt_private__key=private.key
+#       - NEO4J_dbms_ssl_policy_bolt_public__certificate=public.crt
+#       - NEO4J_dbms_ssl_policy_bolt_client__auth=NONE
+#       - NEO4J_server_bolt_tls__level=REQUIRED
+#       - NEO4J_dbms_memory_pagecache_size=1G
+#     depends_on:
+#       - redis
+#     logging:
+#       driver: "json-file"
+#       options:
+#         max-size: "1m"
+#         max-file: "1"
+# 
+  searxng:
+    container_name: searxng
+    image: docker.io/searxng/searxng:latest
+    restart: unless-stopped
+    networks:
+      - internal
+    volumes:
+      - ./services/searxng:/etc/searxng:rw
+    environment:
+      - SEARXNG_BASE_URL=https://${SEARXNG_HOSTNAME:-localhost}/
+      - UWSGI_WORKERS=${SEARXNG_UWSGI_WORKERS:-4}
+      - UWSGI_THREADS=${SEARXNG_UWSGI_THREADS:-4}
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "1m"
+        max-file: "1"
+
+
+############################################
+# Interfaces (n8n+Redis) #
+##########################################
+  n8n-import:
+    image: n8nio/n8n:latest
+    container_name: n8n-import
+    networks:
+      - internal
+    environment:
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=db
+      - DB_POSTGRESDB_USER=postgres
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD}
+      - DB_POSTGRESDB_DATABASE=postgres
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+      - N8N_ENCRYPTION_KEY
+      - N8N_USER_MANAGEMENT_JWT_SECRET
+    entrypoint: /bin/sh
+    command:
+      - "-c"
+      - "n8n import:credentials --separate --input=/backup/credentials && n8n import:workflow --separate --input=/backup/workflows"
+    volumes:
+      - ./services/n8n/backup:/backup  
+
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n
+    restart: unless-stopped
+    networks:
+      - internal
+    environment:
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=db
+      - DB_POSTGRESDB_USER=postgres
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD}
+      - DB_POSTGRESDB_DATABASE=postgres
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY} # Assurez-vous qu'elle est définie dans .env
+      - N8N_USER_MANAGEMENT_JWT_SECRET=${N8N_USER_MANAGEMENT_JWT_SECRET} # Assurez-vous qu'elle est définie dans .env
+      - N8N_PROTOCOL=${N8N_PROTOCOL} # Ajout référence .env
+      - N8N_HOST=${N8N_HOSTNAME} # Ajout référence .env (utilise N8N_HOSTNAME comme dans .env)
+      - WEBHOOK_URL=https://${N8N_HOSTNAME} # Force public URL for reverse proxy
+      - NODE_FUNCTION_ALLOW_EXTERNAL=mammoth
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - 5678:5678
+    volumes:
+      - n8n_storage:/home/node/.n8n
+      - ./n8n/backup:/backup
+      - ./shared:/data/shared
+    depends_on: []
+
+
+  # crawl4ai:
+  #   container_name: crawl4ai
+  #   # Default image from Docker Hub. Override with CRAWL4AI_IMAGE and CRAWL4AI_TAG in .env if needed.
+  #   image: ${CRAWL4AI_IMAGE:-unclecode/crawl4ai}:${CRAWL4AI_TAG:-latest}
+  #   # To build locally:
+  #   # 1. Clone https://github.com/unclecode/crawl4ai.git into ./services/crawl4ai/
+  #   # 2. Uncomment the 'build' section below.
+  #   # 3. Set CRAWL4AI_IMAGE=crawl4ai-local (or your chosen image name) in .env.
+  #   # build:
+  #   #   context: ./services/crawl4ai
+  #   #   dockerfile: Dockerfile
+  #   #   args:
+  #   #     INSTALL_TYPE: ${CRAWL4AI_INSTALL_TYPE:-default} # e.g., default, full
+  #   #     ENABLE_GPU: ${CRAWL4AI_ENABLE_GPU:-false}
+  #   restart: unless-stopped
+  #   networks:
+  #     - internal
+  #   ports:
+  #     - "11235:11235" # Exposes port on host; Caddy will use service_name:port
+  #   env_file:
+  #     # Optional: Create this file for LLM API keys, e.g., by copying from
+  #     # ./services/crawl4ai/deploy/docker/.llm.env.example (after cloning the repo if you did).
+  #     # If this file is not present, the service will still start but LLM features might be unavailable.
+  #     - ./services/crawl4ai/.llm.env
+  #   environment:
+  #     # Pass API keys directly if not using .llm.env, e.g.:
+  #     # - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+  #     - TZ=${TZ:-UTC}
+  #   volumes:
+  #     - /dev/shm:/dev/shm  # Recommended for Chromium performance
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         memory: 4G
+  #       reservations:
+  #         memory: 1G
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:11235/health"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 40s # Give service time to initialize
+  #   user: "appuser" # Run as non-root user as specified in Crawl4AI docs
+  #   logging:
+  #     driver: "json-file"
+  #     options:
+  #       max-size: "1m"
+  #       max-file: "1"
+
+  ####################################################
+  ######### IA (FLOWISE+Ollama+OpenWebUI) ###########
+  ###################################################
+  # flowise:
+  #   image: flowiseai/flowise
+  #   restart: unless-stopped
+  #   container_name: flowise
+  #   networks:
+  #     - internal
+  #   environment:
+  #     - PORT=3001
+  #   ports:
+  #     - 3001:3001
+  #   extra_hosts:
+  #     - "host.docker.internal:host-gateway"        
+  #   volumes:
+  #     - ~/.flowise:/root/.flowise
+  #   entrypoint: /bin/sh -c "sleep 3; flowise start"
+
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    restart: unless-stopped
+    container_name: open-webui
+    networks:
+      - internal
+    environment:
+      - OLLAMA_BASE_URL=http://ollama-cloud-proxy:11435
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    ports:
+      - "3000:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - open-webui:/app/backend/data
+      - ./configs/open-webui/openrouter.json:/app/backend/data/configs/openrouter.json
+    depends_on:
+      - ollama-cloud-proxy # Ensures proxy starts before OpenWebUI attempts to connect
+
+  
+  # Configuration Ollama avec différents profils
+  ollama-cpu:
+    profiles: ["cpu"]
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    networks:
+      - internal
+    ports:
+      - 11434:11434
+    volumes:
+      - ollama_storage:/root/.ollama
+
+
+  ollama-gpu:
+    profiles: ["gpu-nvidia"]
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    networks:
+      - internal
+    ports:
+      - 11434:11434
+    volumes:
+      - ollama_storage:/root/.ollama
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  ollama-gpu-amd:
+    profiles: ["gpu-amd"]
+    image: ollama/ollama:rocm
+    container_name: ollama
+    restart: unless-stopped
+    networks:
+      - internal
+    ports:
+      - 11434:11434
+    volumes:
+      - ollama_storage:/root/.ollama
+    devices:
+      - "/dev/kfd"
+      - "/dev/dri"
+
+
+  # Initialisation des modèles Ollama
+  ollama-pull-llama-cpu:
+    profiles: ["cpu"]
+    image: ollama/ollama:latest
+    container_name: ollama-pull-llama
+    networks:
+      - internal
+    volumes:
+      - ollama_storage:/root/.ollama
+    entrypoint: /bin/sh
+    command:
+      - "-c"
+      - "sleep 3; OLLAMA_HOST=ollama:11434 ollama pull qwen2.5:7b-instruct-q4_K_M; OLLAMA_HOST=ollama:11434 ollama pull nomic-embed-text"
+    depends_on:
+      - ollama-cpu
+
+
+  ollama-pull-llama-gpu:
+    profiles: ["gpu-nvidia"]
+    image: ollama/ollama:latest
+    container_name: ollama-pull-llama
+    networks:
+      - internal
+    volumes:
+      - ollama_storage:/root/.ollama
+    entrypoint: /bin/sh
+    command:
+      - "-c"
+      - "sleep 3; OLLAMA_HOST=ollama:11434 ollama pull qwen2.5:7b-instruct-q4_K_M; OLLAMA_HOST=ollama:11434 ollama pull nomic-embed-text"
+    depends_on:
+      - ollama-gpu
+
+
+  ollama-pull-llama-gpu-amd:
+    profiles: ["gpu-amd"]
+    image: ollama/ollama:rocm
+    container_name: ollama-pull-llama
+    networks:
+      - internal
+    volumes:
+      - ollama_storage:/root/.ollama
+    entrypoint: /bin/sh
+    command:
+      - "-c"
+      - "sleep 3; OLLAMA_HOST=ollama:11434 ollama pull qwen2.5:7b-instruct-q4_K_M; OLLAMA_HOST=ollama:11434 ollama pull nomic-embed-text"
+    depends_on:
+      - ollama-gpu-amd
+
+
+  #################################################
+  ######### Proxy for OpenAI ###########
+  #################################################
+
+  ollama-cloud-proxy:
+    build:
+      context: ./services/ollama_cloud_proxy
+      dockerfile: Dockerfile
+    container_name: ollama-cloud-proxy
+    networks:
+      - internal
+    restart: unless-stopped
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+
+
+############################################
+# Business Intelligence (Metabase)         #
+############################################
+  # keila:
+  #   image: pentacent/keila:latest
+  #   container_name: keila
+  #   restart: unless-stopped
+  #   networks:
+  #     - internal
+  #   ports:
+  #     - "4000:4000"
+  #   env_file:
+  #     - .env
+  #   volumes:
+  #     - keila_data:/opt/app/uploads
+  #   environment:
+  #     SECRET_KEY_BASE: "${KEILA_SECRET_KEY_BASE}"
+  #     DB_URL: "postgres://postgres:${POSTGRES_PASSWORD}@postgres/keila"
+  #     URL_HOST: "${KEILA_HOSTNAME}"
+  #     MAILER_SMTP_HOST: "${KEILA_SMTP_HOST}"
+  #     MAILER_SMTP_USER: "${KEILA_SMTP_USER}"
+  #     MAILER_SMTP_PASSWORD: "${KEILA_SMTP_PASS}"
+  #     MAILER_SMTP_FROM_EMAIL: "${KEILA_SMTP_FROM_EMAIL}"
+  #     MAILER_SMTP_PORT: "${KEILA_SMTP_PORT:-587}"
+  #     MAILER_SMTP_SSL: "false"
+  #     MAILER_SMTP_TLS: "if_available"
+
+  metabase:
+    image: metabase/metabase:latest
+    container_name: metabase
+    restart: unless-stopped
+    networks:
+      - internal
+    ports:
+      - "3003:3000"
+    environment:
+      # Use PostgreSQL as Metabase's application database
+      - MB_DB_TYPE=postgres
+      - MB_DB_DBNAME=metabase
+      - MB_DB_PORT=5432
+      - MB_DB_USER=postgres
+      - MB_DB_PASS=${POSTGRES_PASSWORD}
+      - MB_DB_HOST=postgres
+      # Site configuration
+      - MB_SITE_URL=https://${METABASE_HOSTNAME}
+      - MB_SITE_NAME=${METABASE_SITE_NAME:-AI Stack Analytics}
+      # Security settings
+      - MB_PASSWORD_COMPLEXITY=strong
+      - MB_PASSWORD_LENGTH=10
+      # Email configuration (optional)
+      - MB_EMAIL_SMTP_HOST=${METABASE_SMTP_HOST:-}
+      - MB_EMAIL_SMTP_PORT=${METABASE_SMTP_PORT:-587}
+      - MB_EMAIL_SMTP_USERNAME=${METABASE_SMTP_USER:-}
+      - MB_EMAIL_SMTP_PASSWORD=${METABASE_SMTP_PASS:-}
+      - MB_EMAIL_FROM_ADDRESS=${METABASE_SMTP_FROM:-}
+    volumes:
+      - metabase_data:/metabase-data
+    depends_on:
+      - redis
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "1m"
+        max-file: "1"
+
+############################################
+# Business Applications (Odoo ERP)        #
+############################################
+  odoo:
+    build:
+      context: ./services/odoo
+      dockerfile: Dockerfile
+    container_name: odoo
+    restart: unless-stopped
+    networks:
+      - internal
+    ports:
+      - "8069:8069"
+    environment:
+      - HOST=postgres
+      - USER=${ODOO_DB_USER}
+      - PASSWORD=${ODOO_DB_PASSWORD}
+      - POSTGRES_DB=${ODOO_DB_NAME}
+      # Redis session store
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=1
+      # Odoo specific settings
+      - ODOO_RC=/etc/odoo/odoo.conf
+      - ODOO_DATA_DIR=/var/lib/odoo
+    volumes:
+      - odoo_data:/var/lib/odoo
+      - odoo_addons:/mnt/extra-addons
+      - ./services/odoo/odoo.conf:/etc/odoo/odoo.conf:ro
+      - ./services/odoo/addons:/mnt/extra-addons:ro
+    depends_on:
+      - redis
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8069/web/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "1m"
+        max-file: "1"

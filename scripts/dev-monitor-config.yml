@@ -1,0 +1,157 @@
+##############################################
+# Configuration du monitoring de développement
+# Date: 12/04/2025
+##############################################
+
+# Configuration globale
+global:
+  interval: 5  # Intervalle de vérification en secondes
+  history_size: 300  # Taille de l'historique (5 minutes)
+  log_level: info
+
+# Configuration des vérifications de santé
+health_checks:
+  # Vérifications des services principaux
+  services:
+    - name: n8n
+      url: http://localhost:8001/healthz
+      timeout: 5
+      interval: 30
+      expected_status: 200
+    
+    - name: flowise
+      url: http://localhost:8003/api/v1/health
+      timeout: 5
+      interval: 30
+      expected_status: 200
+    
+    - name: ollama
+      url: http://localhost:8004/api/health
+      timeout: 5
+      interval: 30
+      expected_status: 200
+    
+    - name: supabase-rest
+      url: http://localhost:8005/
+      timeout: 5
+      interval: 30
+      expected_status: 200
+    
+    - name: qdrant
+      url: http://localhost:6333/health
+      timeout: 5
+      interval: 30
+      expected_status: 200
+    
+
+
+  # Vérifications des bases de données
+  databases:
+    - name: postgres
+      type: postgres
+      host: localhost
+      port: 5432
+      user: postgres
+      password_env: POSTGRES_PASSWORD
+      database: postgres
+      query: "SELECT 1"
+      interval: 60
+    
+    - name: redis
+      type: redis
+      host: localhost
+      port: 6379
+      interval: 60
+
+# Configuration du suivi des ressources
+resources:
+  # Suivi des conteneurs Docker
+  docker:
+    enabled: true
+    include_stopped: false
+    metrics:
+      - cpu
+      - memory
+      - network
+      - io
+  
+  # Suivi du système hôte
+  host:
+    enabled: true
+    metrics:
+      - cpu
+      - memory
+      - disk
+      - network
+      - processes
+      - load
+  
+  # Limites d'alerte
+  alerts:
+    - name: high_cpu
+      condition: "cpu > 80"
+      duration: 60  # Secondes
+      severity: warning
+    
+    - name: high_memory
+      condition: "memory > 80"
+      duration: 60
+      severity: warning
+    
+    - name: disk_space
+      condition: "disk > 85"
+      severity: critical
+
+# Configuration de l'agrégation des logs
+logs:
+  enabled: true
+  sources:
+    - name: n8n
+      container: n8n
+      level: info
+    
+    - name: flowise
+      container: flowise
+      level: info
+    
+    - name: ollama
+      container: ollama
+      level: info
+    
+    - name: postgres
+      container: postgres
+      level: warning
+    
+    - name: supabase-rest
+      container: supabase-rest
+      level: info
+    
+
+  
+  # Filtres pour les logs
+  filters:
+    - pattern: "health check"
+      action: exclude
+    
+    - pattern: "error|fatal|critical"
+      action: highlight
+      color: red
+    
+    - pattern: "warning"
+      action: highlight
+      color: yellow
+
+# Configuration de l'interface web
+ui:
+  theme: dark
+  refresh_interval: 5
+  charts:
+    history_size: 60  # Points de données
+  dashboard:
+    layout:
+      - row:
+          - service_health
+          - resource_usage
+      - row:
+          - logs
+          - alerts

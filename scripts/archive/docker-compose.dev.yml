@@ -1,0 +1,60 @@
+version: '3.8'
+
+# Configuration de développement avec hot-reload
+# Extension du docker-compose.yml principal
+
+services:
+  # Configuration pour les services nécessitant un hot-reload
+
+  # Service n8n avec hot-reload
+  n8n:
+    volumes:
+      # Montage des workflows et personnalisations pour le hot-reload
+      - ./n8n/workflows:/home/node/.n8n/workflows
+      - ./n8n/custom:/custom-extensions
+    environment:
+      - N8N_EDITOR_BASE_URL=${N8N_EDITOR_BASE_URL:-http://localhost:8001}
+      - WEBHOOK_URL=${N8N_WEBHOOK_URL:-http://localhost:8001}
+      - N8N_DIAGNOSTICS_ENABLED=true
+      - N8N_DIAGNOSTICS_CONFIG_STATS=true
+      - NODE_ENV=development
+      - N8N_DEV_RELOAD=true  # Active le rechargement à chaud
+
+  # Flowise avec hot-reload
+  flowise:
+    volumes:
+      - ./services/flowise/flows:/root/.flowise/flows
+      - ./services/flowise/components:/root/.flowise/components
+      - ./services/flowise/custom-nodes:/root/.flowise/custom-nodes
+    environment:
+      - NODE_ENV=development
+      - DEBUG=true
+      - FLOWISE_SECRETKEY_OVERWRITE=${FLOWISE_SECRETKEY}
+      - FLOWISE_HOT_RELOAD=true  # Active le rechargement à chaud
+
+
+  # Monitoring du développement
+  dev-monitor:
+    image: nicolargo/glances:latest
+    container_name: dev-monitor
+    restart: unless-stopped
+    ports:
+      - "61208:61208"  # Port web de Glances
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      - GLANCES_OPT="-w --disable-plugin cloud"
+    pid: host
+
+  # Agrégation des logs de développement
+  dev-logs:
+    image: amir20/dozzle:latest
+    container_name: dev-logs
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "8888:8080"
+    environment:
+      - DOZZLE_LEVEL=debug
+      - DOZZLE_TAILSIZE=1000

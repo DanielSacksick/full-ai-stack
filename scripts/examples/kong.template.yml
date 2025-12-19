@@ -1,0 +1,315 @@
+_format_version: '2.1'
+acls:
+- consumer: anon
+  group: anon
+- consumer: service_role
+  group: admin
+consumers:
+- username: anon
+- username: service_role
+- username: studio_admin
+
+keyauth_credentials:
+  - consumer: anon
+    key: ${ANON_KEY}
+  - consumer: service_role
+    key: ${SERVICE_ROLE_KEY}
+
+basicauth_credentials:
+  - consumer: studio_admin
+    username: ${DASHBOARD_USERNAME}
+    password: ${DASHBOARD_PASSWORD}
+
+services:
+- name: auth-v1-token
+  plugins:
+  - name: cors
+    config:
+      origins:
+      - https://app.luteceia.com
+      methods:
+      - GET
+      - POST
+      - OPTIONS
+      headers:
+      - Authorization
+      - apikey
+      - Content-Type
+      - Supabase-Auth-Token
+      - X-Client-Info
+      - x-supabase-api-version
+      credentials: true
+      max_age: 3600
+  routes:
+  - name: auth-v1-token
+    paths:
+    - /auth/v1/token
+    strip_path: true
+  url: http://auth:9999/token
+- name: auth-v1-signup
+  plugins:
+  - name: cors
+    config:
+      origins:
+      - https://app.luteceia.com
+      methods:
+      - GET
+      - POST
+      - OPTIONS
+      headers:
+      - Authorization
+      - apikey
+      - Content-Type
+      - Supabase-Auth-Token
+      - X-Client-Info
+      - x-supabase-api-version
+      credentials: true
+      max_age: 3600
+  - name: request-transformer
+    config:
+      replace:
+        uri: "/signup"
+  routes:
+  - name: auth-v1-signup
+    paths:
+    - /auth/v1/signup
+    strip_path: false
+  url: http://auth:9999
+- name: auth-v1-close
+  plugins:
+  - name: cors
+  - config:
+      hide_credentials: false
+    name: key-auth
+  - config:
+      allow:
+      - admin
+      hide_groups_header: true
+    name: acl
+  routes:
+  - name: auth-v1-close
+    paths:
+    - /auth/v1/
+    strip_path: true
+  url: http://auth:9999/
+- name: rest-v1-open
+  plugins:
+  - name: cors
+    config:
+      origins:
+      - https://app.luteceia.com
+      methods:
+      - GET
+      - POST
+      - PUT
+      - PATCH
+      - DELETE
+      - OPTIONS
+      headers:
+      - Authorization
+      - apikey
+      - Content-Type
+      - Supabase-Auth-Token
+      - X-Client-Info
+      - x-supabase-api-version
+      exposed_headers:
+      - Content-Range
+      credentials: true
+      max_age: 3600
+  - name: key-auth
+    config:
+      key_names:
+        - apikey
+      hide_credentials: true
+  routes:
+  - name: rest-v1-open
+    paths:
+    - /rest/v1/
+    strip_path: true
+  url: http://rest:3000/
+- name: realtime-v1-open
+  plugins:
+  - name: cors
+    config:
+      origins:
+      - https://app.luteceia.com
+      methods:
+      - GET
+      - POST
+      - OPTIONS
+      headers:
+      - Authorization
+      - apikey
+      - Content-Type
+      - Supabase-Auth-Token
+      - X-Client-Info
+      - x-supabase-api-version
+      credentials: true
+      max_age: 3600
+  - name: key-auth
+    config:
+      key_names:
+        - apikey
+      hide_credentials: true
+  routes:
+  - name: realtime-v1-open
+    paths:
+    - /realtime/v1/
+    strip_path: true
+  url: http://realtime:4000/socket/
+- name: storage-v1-open
+  plugins:
+  - name: cors
+    config:
+      origins:
+      - https://app.luteceia.com
+      methods:
+      - GET
+      - POST
+      - PUT
+      - DELETE
+      - OPTIONS
+      headers:
+      - Authorization
+      - apikey
+      - Content-Type
+      - Supabase-Auth-Token
+      - X-Client-Info
+      - x-supabase-api-version
+      exposed_headers:
+      - Content-Range
+      - Cache-Control
+      credentials: true
+      max_age: 3600
+  - name: key-auth
+    config:
+      key_names:
+        - apikey
+      hide_credentials: true
+  routes:
+  - name: storage-v1-open
+    paths:
+    - /storage/v1/
+    strip_path: true
+  url: http://storage:5000/
+- name: storage-v1-close
+  plugins:
+  - name: cors
+  - config:
+      hide_credentials: false
+    name: key-auth
+  - config:
+      allow:
+      - admin
+      hide_groups_header: true
+    name: acl
+  routes:
+  - name: storage-v1-close
+    paths:
+    - /storage/v1/
+    strip_path: true
+  url: http://storage:5000/
+- name: auth-v1-verify
+  plugins:
+  - name: cors
+    config:
+      origins:
+      - https://app.luteceia.com
+      methods:
+      - GET
+      - POST
+      - OPTIONS
+      headers:
+      - Authorization
+      - apikey
+      - Content-Type
+      - Supabase-Auth-Token
+      - X-Client-Info
+      - x-supabase-api-version
+      credentials: true
+      max_age: 3600
+  routes:
+  - name: auth-v1-verify
+    paths:
+    - /auth/v1/verify
+    strip_path: true
+  url: http://auth:9999/verify
+- name: auth-v1-open
+  plugins:
+  - name: cors
+    config:
+      origins:
+      - https://app.luteceia.com
+      methods:
+      - GET
+      - POST
+      - OPTIONS
+      headers:
+      - Authorization
+      - apikey
+      - Content-Type
+      - Supabase-Auth-Token
+      - X-Client-Info
+      - x-supabase-api-version
+      credentials: true
+      max_age: 3600
+  routes:
+  - name: auth-v1-open
+    paths:
+    - /auth/v1/verify
+    - /auth/v1/signup
+    strip_path: true
+  url: http://auth:9999
+- name: rest-v1-close
+  plugins:
+  - name: cors
+  - config:
+      hide_credentials: true
+    name: key-auth
+  - config:
+      allow:
+      - admin
+      hide_groups_header: true
+    name: acl
+  routes:
+  - name: rest-v1-close
+    paths:
+    - /rest/v1/
+    strip_path: true
+  url: http://rest:3000/
+- name: studio-v1-open
+  url: http://supabase-studio:3000
+  plugins:
+  - name: cors
+    config:
+      origins:
+      - "*"
+      methods:
+      - GET
+      - POST
+      - PUT
+      - PATCH
+      - DELETE
+      - OPTIONS
+      headers:
+      - Authorization
+      - apikey
+      - Content-Type
+      - Supabase-Auth-Token
+      - X-Client-Info
+      - x-supabase-api-version
+      credentials: true
+      max_age: 3600
+  - name: basic-auth
+    config:
+      hide_credentials: true
+  routes:
+  - name: studio-v1-open
+    paths:
+    - /studio/
+    - /studio
+    strip_path: false
+  - name: studio-v1-root
+    paths:
+    - /
+    strip_path: false
